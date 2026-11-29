@@ -1,0 +1,60 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PreServe</title><link rel="stylesheet" href="style.css"></head><body><main><h1 data-i18n="n_title"></h1><p class="mut" data-i18n="n_sub"></p>
+<div class="grid g4" id="kp"></div><br>
+<div class="card"><div class="row"><h2 class="sp" data-i18n="n_season"></h2><select id="cs"></select></div><canvas id="c1"></canvas><div id="x1"></div></div><br>
+<div class="grid g2"><div class="card"><h2 data-i18n="n_week_t"></h2><canvas id="c2"></canvas><div id="x2"></div></div><div class="card"><h2 data-i18n="n_cat_t"></h2><canvas id="c3"></canvas><div id="x3"></div></div></div><br>
+<div class="card"><h2 data-i18n="n_risk_t"></h2><canvas id="c4"></canvas><div id="x4"></div></div><br>
+<div class="grid g2"><div class="card"><h2 data-i18n="n_fast_t"></h2><div class="wrap"><table id="t1"></table></div><div id="x5"></div></div><div class="card"><h2 data-i18n="n_slow_t"></h2><div class="wrap"><table id="t2"></table></div><div id="x6"></div></div></div><br>
+<div class="grid g2"><div class="card"><h2 data-i18n="n_promo_t"></h2><div id="pm"></div></div><div class="card"><h2 data-i18n="n_eff_t"></h2><div id="ef"></div></div></div><br>
+<div class="card"><h2 data-i18n="n_cov_t"></h2><div id="cv"></div></div></main><script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="app.js"></script><script>
+let D,CH=[];const loc=LANG==='hi'?'hi-IN':'en-IN';
+const MON=m=>new Date(2000,m-1,1).toLocaleString(loc,{month:'short'}),DAY=d=>new Date(2024,0,6+d).toLocaleString(loc,{weekday:'short'});
+function mk(id,cfg){const tx=css('--tx'),gr=css('--bd');cfg.options=cfg.options||{};cfg.options.plugins=Object.assign({legend:{labels:{color:tx}}},cfg.options.plugins);
+if(cfg.type!=='doughnut')cfg.options.scales={x:{ticks:{color:tx},grid:{color:gr}},y:{ticks:{color:tx},grid:{color:gr},beginAtZero:true}};CH.push(new Chart(document.getElementById(id),cfg))}
+const pts=a=>'<ul class="pts">'+a.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>';
+const r2=x=>Math.round(x*100)/100;
+function render(){CH.forEach(c=>c.destroy());CH=[];const c=cs.value,idx=D.seasonality[c],mo=D.month,K={};
+/* 1. season */
+const real=new Array(12).fill(null),rs=D.actual.filter(r=>r.category===c),av=rs.reduce((s,r)=>s+r.avg_units,0)/(rs.length||1);rs.forEach(r=>real[r.m-1]=Math.round(r.avg_units/av*100)/100);
+mk('c1',{data:{labels:[...Array(12)].map((_,i)=>MON(i+1)),datasets:[{type:'line',label:t('n_idx'),data:idx,borderColor:'#1f8a4c',backgroundColor:'#1f8a4c',tension:.3,pointRadius:4,pointHoverRadius:7},{type:'bar',label:t('n_real'),data:real,backgroundColor:'#8b5cf6'}]}});
+const o=idx.map((v,i)=>[v,i+1]).sort((a,b)=>b[0]-a[0]),cur=idx[mo-1],nx=idx[mo%12];K.peak=MON(o[0][1]);K.peakx=r2(o[0][0]);
+const P1=[['🔥',t('n_peak',{m:B(o.slice(0,3).map(x=>MON(x[1])).join(', ')),x:B(r2(o[0][0]))})],['🧊',t('n_low',{m:B(o.slice(-2).map(x=>MON(x[1])).join(', '))})],
+['↕️',t('n_swing',{x:B(Math.round((o[0][0]/o[o.length-1][0]-1)*100))})],['📅',t('n_cur',{m:B(MON(mo)),x:B(r2(cur)),y:B(r2(nx))})]];
+const rb=real.map((v,i)=>[v,i]).filter(x=>x[0]!=null).sort((a,b)=>b[0]-a[0]);if(rb.length)P1.push(['🟣',t('n_real_txt',{m:B(MON(rb[0][1]+1)),x:B(rb[0][0])})]);
+P1.push([nx>=cur*1.1?'📈':nx<=cur*0.9?'📉':'➡️',t(nx>=cur*1.1?'n_tip_up':nx<=cur*0.9?'n_tip_down':'n_tip_same')]);x1.innerHTML=story(P1);
+/* 2. weekday */
+const w=D.weekday;if(w.length){mk('c2',{type:'bar',data:{labels:w.map(r=>DAY(r.dw)),datasets:[{label:t('i_avg'),data:w.map(r=>Math.round(r.avg_units*10)/10),backgroundColor:w.map(r=>r.dw===1||r.dw===7?'#8b5cf6':'#3b82f6')}]},options:{plugins:{legend:{display:false}}}});
+const s=[...w].sort((a,b)=>b.avg_units-a.avg_units),b=s[0],wo=s[s.length-1];K.day=DAY(b.dw);const P2=[['🏆',t('n_week_best',{b:B(DAY(b.dw)),w:B(DAY(wo.dw))})]];
+if(wo.avg_units>0)P2.push(['↕️',t('n_week_gap',{b:B(DAY(b.dw)),w:B(DAY(wo.dw)),p:B(Math.round((b.avg_units/wo.avg_units-1)*100))})]);
+const we=w.filter(r=>r.dw===1||r.dw===7),wd=w.filter(r=>r.dw>1&&r.dw<7);
+if(we.length&&wd.length){const a=we.reduce((x,r)=>x+r.avg_units,0)/we.length,b2=wd.reduce((x,r)=>x+r.avg_units,0)/wd.length,p=b2>0?Math.round((a/b2-1)*100):0;P2.push(['🗓️',t('n_week_end',{a:B(r1(a)),b:B(r1(b2)),p:B(Math.abs(p)),dir:t(p>=0?'n_hi':'n_lo')})])}
+x2.innerHTML=story(P2)}
+/* 3. category share */
+const cs3=D.catShare,tot=cs3.reduce((s,r)=>s+r.units,0)||1,pc=u=>Math.round(u/tot*100);
+if(cs3.length){mk('c3',{type:'doughnut',data:{labels:cs3.map(r=>catName(r.category)),datasets:[{data:cs3.map(r=>r.units),borderColor:css('--card'),hoverOffset:12}]},options:{cutout:'55%'}});K.cat=catName(cs3[0].category);K.catp=pc(cs3[0].units);
+const P3=[['🥇',t('n_cat_top',{c:B(catName(cs3[0].category)),p:B(pc(cs3[0].units))})]];
+if(cs3.length>3)P3.push(['🧺',t('n_cat_top3',{c:B(cs3.slice(0,3).map(r=>catName(r.category)).join(', ')),p:B(pc(cs3.slice(0,3).reduce((s,r)=>s+r.units,0)))})]);
+if(cs3.length>1)P3.push(['🐢',t('n_cat_low',{c:B(catName(cs3[cs3.length-1].category)),p:B(pc(cs3[cs3.length-1].units))})]);x3.innerHTML=story(P3)}
+/* 4. money at risk */
+const rk=[...D.riskByCat].sort((a,b)=>b.valueAtRisk-a.valueAtRisk),mx=rk[0],rt=rk.reduce((s,r)=>s+r.valueAtRisk,0);
+mk('c4',{type:'bar',data:{labels:rk.map(r=>catName(r.category)),datasets:[{label:'₹',data:rk.map(r=>r.valueAtRisk),backgroundColor:rk.map((r,i)=>i===0?'#d93636':'#ef8a17')}]},options:{plugins:{legend:{display:false}}}});
+if(mx&&mx.valueAtRisk>0){K.risk=catName(mx.category);K.riskv=mx.valueAtRisk;const P4=[['💸',t('n_risk_total',{v:B(money(rt)),c:B(catName(mx.category)),p:B(Math.round(mx.valueAtRisk/rt*100))})]];
+const nxt=rk.slice(1,4).filter(r=>r.valueAtRisk>0);if(nxt.length)P4.push(['📋',t('n_risk_next',{l:nxt.map(r=>catName(r.category)+' '+money(r.valueAtRisk)).join(', ')})]);x4.innerHTML=story(P4)}
+else x4.innerHTML=story([['✅',t('n_risk_none')]]);
+/* 5/6. fast and slow tables */
+t1.innerHTML='<tr><th>'+t('nav_inventory')+'</th><th>'+t('i_avg')+'</th><th>'+t('i_stock')+'</th></tr>'+D.fast.map(a=>'<tr><td><a href="product.html?id='+a.id+'">'+esc(a.name)+'</a></td><td>'+a.avgDaily+'</td><td>'+a.stock+'</td></tr>').join('');
+const f0=D.fast[0],P5=[];if(f0)P5.push(['🚀',t('n_fast_txt',{n:B(f0.name),d:B(f0.avgDaily),s:B(f0.stock),c:B(f0.avgDaily>0?Math.round(f0.stock/f0.avgDaily):0)})]);
+const fl=D.fast.find(a=>a.avgDaily>0&&a.stock/a.avgDaily<5);if(fl)P5.push(['⏰',t('n_fast_low',{n:B(fl.name),c:B(Math.round(fl.stock/fl.avgDaily))})]);x5.innerHTML=story(P5);
+t2.innerHTML='<tr><th>'+t('nav_inventory')+'</th><th>'+t('i_stock')+'</th><th>'+t('n_cover')+'</th><th>'+t('i_risk')+'</th></tr>'+D.slow.map(a=>'<tr><td><a href="product.html?id='+a.id+'">'+esc(a.name)+'</a></td><td>'+a.stock+'</td><td>'+a.coverDays+'</td><td>'+badge(a.risk)+'</td></tr>').join('');
+const s0=D.slow[0],P6=[];if(s0)P6.push(['🐌',t('n_slow_txt',{n:B(s0.name),s:B(s0.stock),c:B(s0.coverDays)})]);
+const sr=D.slow.find(a=>a.risk==='HIGH'||a.risk==='VERY_HIGH');if(sr)P6.push(['🏷️',t('n_slow_act',{n:B(sr.name),r:t(sr.risk)})]);x6.innerHTML=story(P6);
+/* promo / effect / coverage */
+const p1=D.promo.find(r=>r.promo==1),p0=D.promo.find(r=>r.promo==0);let ph=t('n_promo_none');
+if(p1&&p0&&p1.n>=5&&p0.avg_units>0){const x=Math.round((p1.avg_units/p0.avg_units-1)*100);if(x>=0)ph=t('n_promo_txt',{a:Math.round(p1.avg_units*10)/10,b:Math.round(p0.avg_units*10)/10,x})}
+pm.innerHTML=pts([ph]);
+ef.innerHTML=D.effect.length?pts(D.effect.map(e=>t('n_eff_txt',{t:t(e.type),u:e.uplift,n:e.n}))):'<p class="mut">'+esc(t('n_eff_none'))+'</p>';
+cv.innerHTML=pts([t('n_cov_txt',{days:D.coverage.days,d1:D.coverage.d1,d2:D.coverage.d2}),t('n_cov_ly')]);
+/* key cards on top */
+kp.innerHTML=[['k_peak',K.peak+' · '+K.peakx+'×','🔥','#d93636'],['k_day',K.day||'–','🗓️','#3b82f6'],['k_cat',(K.cat||'–')+(K.catp?' · '+K.catp+'%':''),'🥇','#8b5cf6'],['k_risk',K.risk?K.risk+' · '+money(K.riskv):'–','💸','#ef8a17']].map(x=>statCard(x[0],x[1],{icon:x[2],color:x[3]})).join('');
+applyI18n()}
+if(shell('insights'))(async()=>{D=await api('/insights?shopId='+shopId());cs.innerHTML=Object.keys(D.seasonality).map(c=>'<option value="'+c+'">'+catName(c)+'</option>').join('');cs.onchange=render;render();window.onTheme=render})().catch(e=>toast(e.message,1))</script></body></html>

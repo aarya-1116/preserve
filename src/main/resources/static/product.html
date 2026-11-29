@@ -1,0 +1,46 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PreServe</title><link rel="stylesheet" href="style.css"></head><body><main><div id="hd"></div><div class="grid g4" id="st"></div><br><div class="grid g2"><div class="card"><h2 data-i18n="p_fore"></h2><canvas id="c1"></canvas><div id="e1"></div></div>
+<div class="card"><h2 data-i18n="p_month"></h2><canvas id="c2"></canvas><div id="e2"></div></div></div><br>
+<h2 data-i18n="p_lots"></h2><div id="lots"></div>
+<div class="grid g2"><div class="card"><h2 data-i18n="p_recs"></h2><div id="rc"></div><div id="inf"></div></div><div id="own"></div></div></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script><script src="app.js"></script><script>
+let A,c1,c2;const id=new URLSearchParams(location.search).get('id');
+function draw(){[c1,c2].forEach(c=>c&&c.destroy());const tx=css('--tx'),gr=css('--bd');
+const h=A.history,f=A.forecast;const labels=h.map(x=>x.date.slice(5)).concat(f.map(x=>x.date.slice(5)));
+c1=new Chart(document.getElementById('c1'),{type:'line',data:{labels,datasets:[{label:t('p_hist'),data:h.map(x=>x.units).concat(f.map(()=>null)),borderColor:'#3b82f6',tension:.3,pointRadius:0},{label:t('p_fc'),data:h.map(()=>null).concat(f.map(x=>x.units)),borderColor:'#1f8a4c',borderDash:[6,4],tension:.3,pointRadius:0}]},options:{scales:{x:{ticks:{color:tx,maxTicksLimit:8},grid:{color:gr}},y:{ticks:{color:tx},grid:{color:gr},beginAtZero:true}},plugins:{legend:{labels:{color:tx}}}}});
+c2=new Chart(document.getElementById('c2'),{type:'bar',data:{labels:A.monthly.map(x=>x.month),datasets:[{label:'avg/day',data:A.monthly.map(x=>x.avgDaily),backgroundColor:'#8b5cf6'}]},options:{scales:{x:{ticks:{color:tx},grid:{color:gr}},y:{ticks:{color:tx},grid:{color:gr},beginAtZero:true}},plugins:{legend:{display:false}}}})}
+const avg=a=>a.length?Math.round(a.reduce((s,x)=>s+x,0)/a.length*10)/10:0;
+const fd=d=>new Date(d+'T00:00:00').toLocaleDateString(LANG==='hi'?'hi-IN':'en-IN',{day:'numeric',month:'short'});
+function storyFore(){const h=A.history,f=A.forecast;if(h.length<3)return story([['ℹ️',t('pf_noh')]]);
+const P=[],tot=h.reduce((s,x)=>s+x.units,0),mx=h.reduce((a,x)=>x.units>a.units?x:a,h[0]),mn=h.reduce((a,x)=>x.units<a.units?x:a,h[0]);
+P.push(['🛒',t('pf_total',{d:B(h.length),tot:B(tot),avg:B(r1(tot/h.length))})]);
+P.push(['🏆',t('pf_peak',{bd:B(fd(mx.date)),bu:B(mx.units),wd:B(fd(mn.date)),wu:B(mn.units)})]);
+if(h.length>=14){const l7=avg(h.slice(-7).map(x=>x.units)),p7=avg(h.slice(-14,-7).map(x=>x.units)),ch=p7>0?Math.round((l7-p7)/p7*100):0;
+P.push([ch>5?'📈':ch<-5?'📉':'➡️',t(ch>5?'pf_up':ch<-5?'pf_down':'pf_same',{a:B(r1(l7)),p:B(Math.abs(ch))})])}
+const f7=avg(f.slice(0,7).map(x=>x.units)),ft=Math.round(f.reduce((s,x)=>s+x.units,0));
+P.push(['🤖',t('pf_fc',{n:B(r1(f7)),tot:B(ft)})]);
+if(A.stock>0){let c=0,days=0;for(const x of f){c+=x.units;days++;if(c>=A.stock)break}
+P.push(['📦',c>=A.stock?t('pf_cover',{s:B(A.stock),d:B(days)}):t('pf_cover_long',{s:B(A.stock)})])}
+return story(P)}
+function storyMonth(){const m=A.monthly;if(!m.length)return '';if(m.length<2)return story([['ℹ️',t('pm_one')]]);
+const ml=k=>{const[y,mm]=k.split('-');return new Date(+y,+mm-1,1).toLocaleString(LANG==='hi'?'hi-IN':'en-IN',{month:'short',year:'numeric'})};
+const b=m.reduce((a,x)=>x.avgDaily>a.avgDaily?x:a,m[0]),w=m.reduce((a,x)=>x.avgDaily<a.avgDaily?x:a,m[0]),P=[];
+P.push(['🏆',t('pm_best',{m:B(ml(b.month)),v:B(b.avgDaily),w:B(ml(w.month)),x:B(w.avgDaily)})]);
+if(w.avgDaily>0)P.push(['↔️',t('pm_gap',{x:B(r1(b.avgDaily/w.avgDaily))})]);
+const cur=m.find(x=>x.month===new Date().toISOString().slice(0,7)),all=avg(m.map(x=>x.avgDaily));
+if(cur&&all>0){const p=Math.round((cur.avgDaily-all)/all*100);P.push(['📅',t('pm_now',{m:B(ml(cur.month)),v:B(cur.avgDaily),p:B(Math.abs(p)),dir:t(p>=0?'pm_above':'pm_below')})])}
+return story(P)}
+
+async function load(){A=await api('/products/'+id);
+hd.innerHTML='<a href="inventory.html">← '+t('nav_inventory')+'</a><h1>'+esc(A.name)+' '+badge(A.risk)+'</h1><p class="mut">'+catName(A.category)+' · ₹'+A.price+'</p>';
+const rc_=A.wasteProb>=60?'#d93636':A.wasteProb>=30?'#ef8a17':'#2e9e5b';
+const S=[['i_stock',A.stock,'📦'],['p_waste',A.wasteProb,'🎯',rc_,'','%'],['p_score',A.riskScore,'📊',rc_,'','%'],['p_exp',A.expectedSales,'🛒'],['p_left',A.leftover,'⏳','#ef8a17'],['i_avg',A.avgDaily,'📈','#3b82f6','','',1]];
+st.innerHTML=S.map(x=>statCard(x[0],x[1],{icon:x[2],color:x[3],pre:x[4],suf:x[5],dec:x[6]})).join('');
+const rec=avg(A.history.slice(-7).map(x=>x.units)),nx=avg(A.forecast.slice(0,7).map(x=>x.units));
+e1.innerHTML=storyFore();e2.innerHTML=storyMonth();
+lots.innerHTML=A.batches.map((b,i)=>batchCard(b,A,false,i)).join('')||'<p class="mut">–</p>';
+rc.innerHTML=recsHtml(A.recs);
+const ly=A.lastYear.available?A.lastYear.prevAvg+' → '+A.lastYear.nextAvg+' / '+t('p_perday'):t('p_lyna');
+inf.innerHTML='<p><b>'+t('p_trend')+':</b> '+t('TREND_'+A.trend)+'<br><b>'+t('p_basis')+':</b> '+t('BASIS_'+A.basis)+'<br><b>'+t('p_promo')+':</b> ×'+A.promoUplift+'<br><b>'+t('p_ly')+':</b> '+ly+'<br><b>'+t('i_next3')+':</b> '+A.next3.join(', ')+'</p>';
+own.innerHTML=ownPlanHtml(A,0);
+draw();applyI18n();countUp()}
+if(shell('inventory')){window.onTheme=()=>A&&draw();load().catch(e=>toast(e.message,1))}</script></body></html>

@@ -1,0 +1,47 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PreServe</title><link rel="stylesheet" href="style.css"></head><body>
+<main><div class="row"><div class="sp"><h1 data-i18n="a_title"></h1><p class="mut" data-i18n="a_sub" style="margin:0"></p></div><button class="btn sec" id="exp" data-i18n="a_export"></button><button class="btn" id="nw" data-i18n="a_new"></button></div>
+<div class="grid g4" id="sm"><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
+<div id="sumtxt"></div><br>
+<div class="card"><h2 data-i18n="a_sug_title"></h2><p class="mut" data-i18n="a_sug_sub" style="margin-top:-6px"></p><div id="sug"></div></div><br>
+<div class="row"><div class="chips sp" id="chips" style="margin:0"></div><input id="q" data-ph="a_search"></div>
+<div id="list"></div></main>
+<script src="app.js"></script><script>
+let L=[],INV=[],flt='ALL';
+const days=d=>Math.max(0,Math.round((Date.now()-new Date(d+'T00:00:00'))/864e5));
+async function load(){[L,INV]=await Promise.all([api('/interventions?shopId='+shopId()),api('/inventory?shopId='+shopId())]);summary();suggest();drawChips();render()}
+function summary(){const act=L.filter(i=>i.status==='ACTIVE'),done=L.filter(i=>i.status==='COMPLETED'),can=L.filter(i=>i.status==='CANCELLED');
+const us=done.reduce((s,i)=>s+(+i.units_saved||0),0),val=done.reduce((s,i)=>s+(+i.value_recovered||0),0);
+sm.innerHTML=[statCard('a_run',act.length,{icon:'⚡',color:'#8b5cf6'}),statCard('a_done_n',done.length,{icon:'✅'}),statCard('a_units',us,{icon:'🛟',color:'#3b82f6'}),statCard('a_value',val,{icon:'💰',color:'#ef8a17',pre:'₹'})].join('');
+const best=[...done].sort((a,b)=>(+b.units_saved||0)-(+a.units_saved||0))[0],P=[[act.length?'⚡':'💤',act.length?t('a_sum_run',{n:B(act.length)}):t('a_sum_none')]];
+if(best&&best.units_saved>0)P.push(['🏆',t('a_sum_best',{t:B(t(best.type)+' · '+best.product_name),u:B(best.units_saved)})]);
+sumtxt.innerHTML=story(P,'a_hero');applyI18n();countUp()}
+function suggest(){const run=new Set(L.filter(i=>i.status==='ACTIVE').map(i=>i.product_id));
+const S=INV.filter(a=>a.valueAtRisk>0&&bestRec(a)).sort((a,b)=>b.valueAtRisk-a.valueAtRisk).slice(0,4);
+sug.innerHTML=S.length?'<div class="grid g2">'+S.map(a=>'<div class="sbox"><div class="row" style="margin-bottom:6px"><a href="product.html?id='+a.id+'"><b>'+esc(a.name)+'</b></a><span class="sp"></span>'+badge(a.risk)+'</div><div class="mut" style="font-size:13px;margin-bottom:8px">'+t('p_left')+': <b>'+a.leftover+'</b> · '+t('s_var')+': <b>'+money(a.valueAtRisk)+'</b>'+(run.has(a.id)?' · <span class="tag">⚡ '+t('ACTIVE')+'</span>':'')+'</div>'+recsHtml([bestRec(a)],{pid:a.id})+'</div>').join('')+'</div>':'<p>'+t('a_sug_none')+'</p>'}
+function drawChips(){const c={ALL:L.length,ACTIVE:0,COMPLETED:0,CANCELLED:0,AI:0,OWN:0};L.forEach(i=>{c[i.status]=(c[i.status]||0)+1;c[(i.source||'AI')]++});
+const K=[['ALL','a_f_all'],['ACTIVE','a_f_active'],['COMPLETED','a_f_done'],['CANCELLED','a_f_canc'],['AI','a_f_ai'],['OWN','a_f_own']];
+chips.innerHTML=K.map(k=>'<span class="chip'+(flt===k[0]?' on':'')+'" data-k="'+k[0]+'">'+t(k[1])+' ('+(c[k[0]]||0)+')</span>').join('');
+chips.querySelectorAll('.chip').forEach(e=>e.onclick=()=>{flt=e.dataset.k;drawChips();render()})}
+function card(i){const act=i.status==='ACTIVE',can=i.status==='CANCELLED',cls=act?'':can?'CANC':'DONE',d=days(i.start_date);
+const before=+i.stock_before||0,sold=+i.sold_since||0,pct=before>0?Math.min(100,Math.round(sold/before*100)):0;
+let body='<div class="meta">'+(i.batch_expiry?t('a_lot')+': '+i.batch_expiry+' · ':'')+t('src_'+(i.source||'AI'))+' · '+i.start_date+'</div>';
+if(i.note)body+='<div style="margin-top:4px">📝 '+esc(i.note)+'</div>';
+if(act)body+='<div class="meta" style="margin-top:6px">'+(d?t('a_running',{d}):t('a_today'))+' · '+t('a_since',{s:'<b>'+sold+'</b>',b:before})+' · '+t('a_left_now',{n:i.stock_now})+'</div><div class="bar'+(pct<25&&d>2?' o':'')+'"><i style="width:'+pct+'%"></i></div><div class="meta">'+t('a_pred',{n:i.predicted_leftover})+'</div>';
+else if(!can)body+='<div style="margin-top:6px">✅ '+t('a_result',{u:'<b>'+(i.units_saved??0)+'</b>',v:'<b>'+money(i.value_recovered||0)+'</b>'})+' <span class="mut">('+(i.kg_saved??0)+' kg · '+t('a_ended')+' '+(i.completed_date||'')+')</span></div>';
+return '<div class="card acard '+cls+'"><div class="em">'+(TYPE_ICON[i.type]||'💡')+'</div><div><div><b>'+esc(i.product_name)+'</b> <span class="tag">'+t(i.type)+(i.discount_pct?' · '+i.discount_pct+'%':'')+'</span> <span class="badge b-'+(act?'LOW':can?'VERY_HIGH':'NONE')+'">'+t(i.status)+'</span></div>'+body+'</div><div class="btns">'+(act?'<button class="btn sm" onclick="done('+i.id+')">'+t('a_complete')+'</button><button class="btn sm sec" onclick="edit('+i.id+')">'+t('a_edit')+'</button><button class="btn sm sec" onclick="cancel('+i.id+')">'+t('a_cancel')+'</button>':'')+'</div></div>'}
+function view(){const s=q.value.toLowerCase();return L.filter(i=>(flt==='ALL'||i.status===flt||(i.source||'AI')===flt)&&String(i.product_name).toLowerCase().includes(s))}
+function render(){const V=view();list.innerHTML=V.length?V.map(card).join(''):'<div class="card center mut">'+t('a_empty_f')+'</div>';applyI18n(list)}
+q.oninput=render;
+function done(id){const m=modal('<h2 data-i18n="a_complete"></h2><label data-i18n="a_sold"></label><input id="us" type="number" min="0" placeholder="auto"><br><br><button class="btn" id="ok" data-i18n="save"></button>');
+m.querySelector('#ok').onclick=async()=>{try{const r=await api('/interventions/'+id+'/complete',us.value?{unitsSold:us.value}:{});m.remove();toast(t('a_result',{u:r.unitsSaved,v:money(r.valueRecovered)}));load()}catch(x){toast(x.message,1)}}}
+async function cancel(id){if(!confirm(t('a_cancel_q')))return;try{await api('/interventions/'+id+'/cancel',{});toast(t('a_cancelled'));load()}catch(x){toast(x.message,1)}}
+function edit(id){const i=L.find(x=>x.id===id);const m=modal('<h2>'+TYPE_ICON[i.type]+' '+esc(i.product_name)+'</h2><div class="f2"><div><label data-i18n="p_disc"></label><input id="ed" type="number" min="0" max="90" value="'+(i.discount_pct||0)+'"></div></div><label data-i18n="own_note"></label><textarea id="en" rows="3" style="width:100%">'+esc(i.note||'')+'</textarea><br><br><button class="btn" id="ok" data-i18n="save"></button>');
+m.querySelector('#ok').onclick=async()=>{try{await api('/interventions/'+id+'/edit',{note:en.value,discountPct:ed.value});m.remove();toast(t('a_updated'));load()}catch(x){toast(x.message,1)}}}
+nw.onclick=()=>{const m=modal('<h2 data-i18n="a_new_title"></h2><div class="f2"><div><label data-i18n="a_prod"></label><select id="np">'+INV.map(a=>'<option value="'+a.id+'">'+esc(a.name)+'</option>').join('')+'</select></div><div><label data-i18n="a_lotq"></label><select id="nb"></select></div><div><label data-i18n="a_type"></label><select id="nt">'+TYPE_LIST.map(x=>'<option value="'+x+'">'+TYPE_ICON[x]+' '+t(x)+'</option>').join('')+'</select></div><div><label data-i18n="p_disc"></label><input id="nd" type="number" min="0" max="90" value="10"></div></div><label data-i18n="own_note"></label><textarea id="nn" rows="2" style="width:100%" placeholder="'+esc(t('own_ph'))+'"></textarea><p class="mut" style="font-size:13px" data-i18n="a_best_tip"></p><button class="btn" id="ok" data-i18n="save"></button>');
+const lots=()=>{const a=INV.find(x=>x.id==np.value);nb.innerHTML='<option value="0">'+t('own_all')+'</option>'+((a&&a.batches)||[]).map((b,k)=>'<option value="'+b.id+'">'+t('lot')+' '+(k+1)+' — '+b.remaining+' '+t('units')+', '+b.expiry+'</option>').join('')};np.onchange=lots;lots();
+m.querySelector('#ok').onclick=async()=>{try{if(nt.value==='OTHER'&&!nn.value.trim())throw new Error(t('own_need'));await api('/interventions',{productId:+np.value,batchId:+nb.value,type:nt.value,discountPct:nd.value,note:nn.value.trim(),source:'OWN'});m.remove();toast(t('a_start_ok'));load()}catch(x){toast(x.message,1)}}};
+exp.onclick=()=>{const H=['id','product','type','discount_pct','source','status','start_date','completed_date','units_saved','kg_saved','value_recovered','note'];
+const c=v=>'"'+String(v??'').replace(/"/g,'""')+'"',csv=[H.join(',')].concat(view().map(i=>[i.id,i.product_name,i.type,i.discount_pct,i.source,i.status,i.start_date,i.completed_date,i.units_saved,i.kg_saved,i.value_recovered,i.note].map(c).join(','))).join('\n');
+const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download='preserve-actions.csv';a.click()};
+window.onApplied=()=>setTimeout(()=>load().catch(()=>{}),300);
+if(shell('actions'))load().catch(e=>toast(e.message,1))</script></body></html>

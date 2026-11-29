@@ -1,0 +1,47 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PreServe</title><link rel="stylesheet" href="style.css"></head><body>
+<main><div class="row"><div class="sp"><h1 data-i18n="ex_title"></h1><p class="mut" data-i18n="ex_sub"></p></div><button class="btn" id="bo" data-i18n="ex_list"></button><button class="btn sec" id="br" data-i18n="ex_req"></button></div>
+<div id="warn"></div>
+<div class="tabs" id="tabs"></div><div class="row" id="rad"><label data-i18n="ex_radius"></label><select id="rs"><option value="2">2 km</option><option value="5">5 km</option><option value="10" selected>10 km</option><option value="25">25 km</option></select></div>
+<div id="body"></div>
+<div class="explain"><span>🔒</span><div><span data-i18n="ex_how"></span><br><b data-i18n="ex_safety"></b></div></div></main>
+<script src="app.js"></script><script>
+let TAB='OFFER',INV=[];
+const me=()=>shops().find(s=>s.id===shopId())||{};
+const waLink=p=>{const d=String(p).replace(/\D/g,'');return 'https://wa.me/'+(d.length===10?'91'+d:d)};
+const contact=p=>p?'<a class="btn sm sec" href="tel:'+esc(p)+'">📞 '+t('ex_call')+'</a> <a class="btn sm sec" target="_blank" href="'+waLink(p)+'">💬 '+t('ex_wa')+'</a>':'';
+function tabs(){const T=[['OFFER','ex_offers'],['REQUEST','ex_requests'],['mine','ex_mine'],['replies','ex_replies']];
+document.getElementById('tabs').innerHTML=T.map(x=>'<button class="btn sec'+(TAB===x[0]?' on':'')+'" onclick="go(\''+x[0]+'\')">'+t(x[1])+'</button>').join('');rad.style.display=TAB==='OFFER'||TAB==='REQUEST'?'flex':'none'}
+function go(x){TAB=x;load()}
+function card(l){const off=l.mrp>0?Math.round((1-l.price/l.mrp)*100):0;
+return '<div class="cardx"><div class="row"><b style="font-size:17px">'+esc(l.product_name)+'</b><span class="badge b-LOW">'+t('ex_kind_'+l.kind)+'</span><span class="sp"></span><span class="mut">📍 '+(l.distanceKm!=null?l.distanceKm+' '+t('ex_km')+' · ':'')+t('ex_near_'+l.near)+'</span></div>'+
+'<div>🏪 <b>'+esc(l.shop_name)+'</b>'+(l.area?' · '+esc(l.area):'')+'<br>📞 '+esc(l.phone||'–')+'</div>'+
+'<div class="row" style="margin-top:8px"><span>'+t('ex_qty')+': <b>'+l.qty_left+'</b></span><span>'+t('ex_price')+': <b>₹'+l.price+'</b>'+(l.mrp>0?' <s class="mut">₹'+l.mrp+'</s>':'')+(off>0?' <span class="badge b-MEDIUM">'+off+'% '+t('ex_off')+'</span>':'')+'</span><span>'+t(l.kind==='OFFER'?'ex_exp':'ex_by')+': <b>'+l.expiry_date+'</b> ('+l.daysLeft+' '+t('ex_left')+')</span></div>'+
+(l.note?'<p class="mut">'+esc(l.note)+'</p>':'')+
+'<div class="row">'+contact(l.phone)+'<span class="sp"></span>'+(l.responded?'<span class="badge b-NONE">'+t('ex_already')+'</span>':'<button class="btn" onclick="replyM('+l.id+','+l.qty_left+')">'+t(l.kind==='OFFER'?'ex_want':'ex_supply')+'</button>')+'</div></div>'}
+function replyM(id,max){const m=modal('<h2 data-i18n="ex_want"></h2><label data-i18n="ex_qtyq"></label><input id="rq" type="number" min="1" max="'+max+'" value="'+max+'"><label data-i18n="ex_msg"></label><textarea id="rm" rows="3" style="width:100%"></textarea><br><br><button class="btn" id="ok" data-i18n="ex_send"></button>');
+m.querySelector('#ok').onclick=async()=>{try{await api('/exchange/listings/'+id+'/respond',{shopId:shopId(),quantity:rq.value,message:rm.value});m.remove();toast(t('applied'));load()}catch(x){toast(x.message,1)}}}
+const cats=()=>CATS.map(c=>'<option value="'+c+'">'+catName(c)+'</option>').join('');
+const day=n=>{const d=new Date();d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)};
+async function createM(kind,pre){
+if(kind==='OFFER'&&!INV.length)INV=await api('/inventory?shopId='+shopId());
+const opts=INV.flatMap(a=>a.batches.map((b,i)=>'<option value="'+a.id+':'+b.id+'">'+esc(a.name)+' — '+t('lot')+' '+(i+1)+', '+b.remaining+' '+t('units')+', '+b.expiry+'</option>')).join('');
+const m=modal('<h2>'+t(kind==='OFFER'?'ex_list':'ex_req')+'</h2>'+(kind==='OFFER'?'<label data-i18n="ex_from_prod"></label><select id="cp" style="width:100%"><option value="">'+t('ex_manual')+'</option>'+opts+'</select><br><br>':'')+
+'<div class="f2"><div><label data-i18n="ex_pname"></label><input id="cn"></div><div><label data-i18n="i_cat"></label><select id="cc">'+cats()+'</select></div><div><label data-i18n="ex_qtyq"></label><input id="cq" type="number" min="1"></div><div><label data-i18n="ex_price"></label><input id="cpz" type="number" min="0"></div>'+(kind==='OFFER'?'<div><label data-i18n="ex_mrp"></label><input id="cm" type="number" min="0"></div>':'')+'<div><label data-i18n="'+(kind==='OFFER'?'ex_exp':'ex_by')+'"></label><input id="ce" type="date" value="'+day(kind==='OFFER'?7:5)+'"></div></div><label data-i18n="ex_note"></label><textarea id="cno" rows="2" style="width:100%"></textarea><p class="mut" data-i18n="ex_safety"></p><button class="btn" id="ok" data-i18n="save"></button>');
+const fill=v=>{if(!v)return;const [pid,bid]=v.split(':').map(Number);const a=INV.find(x=>x.id===pid),b=a.batches.find(x=>x.id===bid);
+cn.value=a.name;cc.value=a.category;cq.value=b.leftover>0?b.leftover:b.remaining;cpz.value=Math.round(a.price*0.6);cm.value=a.price;ce.value=b.expiry;cp.value=v};
+if(kind==='OFFER')m.querySelector('#cp').onchange=e=>fill(e.target.value);
+if(pre)fill(pre);
+m.querySelector('#ok').onclick=async()=>{try{await api('/exchange/listings',{shopId:shopId(),kind,productName:cn.value,category:cc.value,quantity:cq.value,price:cpz.value,mrp:kind==='OFFER'?cm.value:0,expiryDate:ce.value,note:cno.value});m.remove();toast(t('applied'));TAB='mine';load()}catch(x){toast(x.message,1)}}}
+async function decide(id,ok){try{await api('/exchange/responses/'+id+'/decide',{accept:ok});load()}catch(x){toast(x.message,1)}}
+async function done(id){try{await api('/exchange/responses/'+id+'/complete',{});toast(t('ex_done'));load()}catch(x){toast(x.message,1)}}
+async function closeP(id){try{await api('/exchange/listings/'+id+'/close',{});load()}catch(x){toast(x.message,1)}}
+const st=s=>'<span class="badge b-'+(s==='ACCEPTED'||s==='COMPLETED'||s==='OPEN'?'LOW':s==='REJECTED'||s==='CLOSED'?'NONE':'MEDIUM')+'">'+t(s==='COMPLETED'?'ex_done':s)+'</span>';
+function mine(d){return d.posts.length?d.posts.map(l=>'<div class="cardx"><div class="row"><b>'+esc(l.product_name)+'</b><span class="badge b-LOW">'+t('ex_kind_'+l.kind)+'</span>'+st(l.status)+'<span class="sp"></span><span>'+t('ex_qty')+': <b>'+l.qty_left+'</b>/'+l.quantity+' · ₹'+l.price+' · '+l.expiry_date+'</span>'+(l.status==='OPEN'?' <button class="btn sm sec" onclick="closeP('+l.id+')">'+t('ex_close')+'</button>':'')+'</div>'+
+(l.responses.length?'<div class="wrap"><table><tr><th>'+t('ex_from')+'</th><th>'+t('ex_contact')+'</th><th>'+t('ex_qtyq')+'</th><th>'+t('ex_msg')+'</th><th></th></tr>'+l.responses.map(r=>'<tr><td><b>'+esc(r.shop_name)+'</b><br><span class="mut">'+esc(r.area||'')+'</span></td><td>'+esc(r.phone||'')+'<br>'+contact(r.phone)+'</td><td>'+r.quantity+'</td><td>'+esc(r.message||'')+'</td><td style="white-space:nowrap">'+(r.status==='PENDING'?'<button class="btn sm" onclick="decide('+r.id+',true)">'+t('ex_accept')+'</button> <button class="btn sm sec" onclick="decide('+r.id+',false)">'+t('ex_reject')+'</button>':st(r.status))+(r.canComplete?' <button class="btn sm" onclick="done('+r.id+')">'+t('ex_complete')+'</button>':r.status==='ACCEPTED'?'<br><span class="mut">'+t('ex_waiting')+'</span>':'')+'</td></tr>').join('')+'</table></div>':'<p class="mut">'+t('ex_nobody')+'</p>')+'</div>').join(''):'<p class="mut">'+t('ex_none')+'</p>'}
+function replies(d){return d.replies.length?d.replies.map(r=>'<div class="cardx"><div class="row"><b>'+esc(r.product_name)+'</b><span class="badge b-LOW">'+t('ex_kind_'+r.kind)+'</span>'+st(r.status)+'<span class="sp"></span><span>'+t('ex_qtyq')+': <b>'+r.quantity+'</b> · ₹'+r.price+'</span></div><div>🏪 '+t('ex_to')+': <b>'+esc(r.shop_name)+'</b>'+(r.area?' · '+esc(r.area):'')+' · 📞 '+esc(r.phone||'–')+'</div><div class="row" style="margin-top:6px">'+contact(r.phone)+'<span class="sp"></span>'+(r.canComplete?'<button class="btn" onclick="done('+r.id+')">'+t('ex_complete')+'</button>':r.status==='ACCEPTED'?'<span class="mut">'+t('ex_waiting')+'</span>':'')+'</div></div>').join(''):'<p class="mut">'+t('ex_none')+'</p>'}
+async function load(){tabs();body.innerHTML='<p class="mut" data-i18n="loading"></p>';
+try{if(TAB==='OFFER'||TAB==='REQUEST'){const L=await api('/exchange/listings?shopId='+shopId()+'&kind='+TAB+'&radius='+rs.value);body.innerHTML=L.length?L.map(card).join(''):'<p class="mut">'+t('ex_none')+'</p>'}
+else{const d=await api('/exchange/mine?shopId='+shopId());body.innerHTML=TAB==='mine'?mine(d):replies(d)}}catch(x){body.innerHTML='';toast(x.message,1)}applyI18n()}
+if(shell('exchange')){bo.onclick=()=>createM('OFFER');br.onclick=()=>createM('REQUEST');rs.onchange=load;
+if(!me().phone||me().lat==null)warn.innerHTML='<div class="rec warn"><span>📞</span><span>'+t('ex_profile')+' <a href="shops.html">'+t('nav_shops')+'</a></span></div>';
+const q=new URLSearchParams(location.search);load();if(q.get('list')){INV=[];createM('OFFER',q.get('product')&&q.get('batch')&&q.get('batch')!=='0'?q.get('product')+':'+q.get('batch'):null)}}</script></body></html>
